@@ -1,0 +1,288 @@
+{
+  "type": "vector.function",
+  "description": "Ranks software libraries by ecosystem richness and adoption trajectory. Evaluates current ecosystem health, adoption momentum, and long-term sustainability. Returns a probability distribution across libraries where higher scores indicate better overall ecosystem trajectory and richness.",
+  "input_schema": {
+    "type": "object",
+    "description": "Input for ranking libraries by ecosystem trajectory. Provide an array of library descriptions to compare.",
+    "properties": {
+      "items": {
+        "type": "array",
+        "description": "Array of library descriptions to rank. Each item can be text, image, audio, video, or a composite array.",
+        "minItems": 2,
+        "items": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "A text description of a library (README excerpt, GitHub summary, feature list, etc.)"
+            },
+            {
+              "type": "image",
+              "description": "An image of a library (GitHub repo screenshot, documentation page, feature matrix, etc.)"
+            },
+            {
+              "type": "audio",
+              "description": "An audio description of a library (podcast discussion, recorded presentation, etc.)"
+            },
+            {
+              "type": "video",
+              "description": "A video description of a library (tutorial, conference talk, demo, etc.)"
+            },
+            {
+              "type": "array",
+              "description": "A composite library description combining multiple content types",
+              "minItems": 1,
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "image"
+                  },
+                  {
+                    "type": "audio"
+                  },
+                  {
+                    "type": "video"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "context": {
+        "type": "object",
+        "description": "Optional project context to weight evaluation dimensions appropriately",
+        "properties": {
+          "project_type": {
+            "type": "string",
+            "description": "Type of project for which libraries are being evaluated",
+            "enum": [
+              "prototype",
+              "startup",
+              "enterprise",
+              "hobby",
+              "education"
+            ]
+          },
+          "time_horizon": {
+            "type": "string",
+            "description": "Expected project longevity",
+            "enum": [
+              "months",
+              "1-2 years",
+              "5+ years"
+            ]
+          },
+          "team_size": {
+            "type": "string",
+            "description": "Size of team maintaining the dependency",
+            "enum": [
+              "solo",
+              "small",
+              "large"
+            ]
+          },
+          "stack_constraints": {
+            "type": "string",
+            "description": "Technology stack constraints (e.g., 'TypeScript-first', 'Python 3.10+', 'React 18')"
+          }
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "input_maps": [
+    {
+      "$starlark": "input['items']"
+    },
+    {
+      "$starlark": "input['items']"
+    },
+    {
+      "$starlark": "input['items']"
+    }
+  ],
+  "tasks": [
+    {
+      "type": "vector.completion",
+      "map": 0,
+      "messages": [
+        {
+          "role": "system",
+          "content": [
+            {
+              "type": "text",
+              "text": "You are an expert evaluator assessing library ecosystem health and community vitality. Your task is to assess the CURRENT STATE of a library's ecosystem, not its future potential.\n\nConsider these signals of healthy ecosystems:\n- ACTIVE CONTRIBUTORS: Diverse, recent contributors (not just stargazers). Bus factor > 1. Responsive maintainers.\n- DOCUMENTATION RICHNESS: Comprehensive official docs (getting started, API reference, conceptual guides). Rich third-party tutorials, blog posts, Stack Overflow answers.\n- ECOSYSTEM BREADTH: Numerous well-maintained plugins, integrations, extensions. Deep integration with major tools (build systems, IDEs, frameworks).\n- TECHNICAL FOUNDATION: Strong test coverage, CI rigor, secure development practices, good architecture.\n\nPitfalls to avoid:\n- Confusing GitHub stars with active usage\n- Treating corporate backing as guaranteed health\n- Counting abandoned plugins as ecosystem breadth\n- Auto-generated docs as comprehensive documentation\n\nDetermine which ecosystem health level best describes this library RIGHT NOW."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": {
+            "$starlark": "[{'type': 'text', 'text': 'Assess the ecosystem health and community vitality of this library:'}] + ([{'type': 'text', 'text': map}] if type(map) == 'string' else ([map] if type(map) == 'dict' else [{'type': 'text', 'text': p} if type(p) == 'string' else p for p in map]))"
+          }
+        }
+      ],
+      "responses": [
+        [
+          {
+            "type": "text",
+            "text": "Poor ecosystem health - Limited documentation, single-point-of-failure maintainer, minimal integrations, or signs of neglect"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Weak ecosystem - Sparse documentation, narrow community, few quality integrations, or concerning technical debt"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Moderate ecosystem - Adequate documentation and community, some integrations, acceptable technical quality"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Rich ecosystem - Comprehensive documentation, active community, multiple quality integrations, strong technical foundation"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Exceptional ecosystem - Extensive documentation (official + rich third-party), diverse active contributors, extensive well-maintained integrations, excellent technical quality"
+          }
+        ]
+      ],
+      "output": {
+        "$starlark": "(lambda scores: [s / sum(scores) if sum(scores) > 0 else 1.0 / len(scores) for s in scores])([o['scores'][0] * 0.01 + o['scores'][1] * 0.25 + o['scores'][2] * 0.5 + o['scores'][3] * 0.75 + o['scores'][4] * 1.0 for o in output])"
+      }
+    },
+    {
+      "type": "vector.completion",
+      "map": 1,
+      "messages": [
+        {
+          "role": "system",
+          "content": [
+            {
+              "type": "text",
+              "text": "You are an expert evaluator assessing library adoption trajectory and momentum. Evaluate whether a library is GAINING or LOSING momentum in its market/category.\n\nConsider these trajectory signals:\n- ADOPTION MOMENTUM: Is download/install volume growing, flat, or declining? The rate of change matters more than absolute numbers.\n- MINDSHARE TRENDS: Gaining or losing mentions in blog posts, conference talks, job listings? Increasing or decreasing community engagement?\n- NEW vs LEGACY ADOPTION: Are new projects choosing this library or is usage mostly legacy code that hasn't migrated away?\n- COMPARATIVE TRAJECTORY: How does growth compare to direct competitors? Growing slower than the market = losing ground.\n- HYPE vs SUSTAINED: Distinguish temporary spikes (conference buzz) from sustained compounding growth.\n\nPitfalls to avoid:\n- Confusing hype cycles with genuine adoption\n- Ignoring paradigm shifts (e.g., jQuery decline due to SPAs, not poor quality)\n- Assuming absolute size = positive trajectory\n- Missing the difference between absolute growth and comparative growth\n\nDetermine which trajectory level best describes this library."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": {
+            "$starlark": "[{'type': 'text', 'text': 'Evaluate the adoption trajectory and momentum of this library:'}] + ([{'type': 'text', 'text': map}] if type(map) == 'string' else ([map] if type(map) == 'dict' else [{'type': 'text', 'text': p} if type(p) == 'string' else p for p in map]))"
+          }
+        }
+      ],
+      "responses": [
+        [
+          {
+            "type": "text",
+            "text": "Declining trajectory - Falling adoption, losing mindshare, developers migrating away, or mostly legacy user base"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Stagnant trajectory - Flat adoption, no momentum, minimal new project adoption, losing to competitors"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Growing trajectory - Increasing adoption, gaining mindshare, attracting new projects, solid but not explosive growth"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Surging trajectory - Strong sustained growth, increasing mindshare, winning new projects, gaining on or displacing competitors"
+          }
+        ]
+      ],
+      "output": {
+        "$starlark": "(lambda scores: [s / sum(scores) if sum(scores) > 0 else 1.0 / len(scores) for s in scores])([o['scores'][0] * 0.0 + o['scores'][1] * 0.33 + o['scores'][2] * 0.67 + o['scores'][3] * 1.0 for o in output])"
+      }
+    },
+    {
+      "type": "vector.completion",
+      "map": 2,
+      "messages": [
+        {
+          "role": "system",
+          "content": [
+            {
+              "type": "text",
+              "text": "You are an expert evaluator assessing library long-term sustainability and resilience. Evaluate whether this library can survive, adapt, and thrive over 5-10 years.\n\nConsider these sustainability signals:\n- INSTITUTIONAL BACKING: Corporate backing (resources but strategic risk), foundation backing (independence, less money), donations (chronically underfunded), or nothing.\n- GOVERNANCE AND DIVERSITY: Clear governance model? Multiple maintainers or single point of failure? Organizational diversity among contributors or locked to one company?\n- API STABILITY: Semantic versioning discipline? Graceful deprecation or abrupt breaking changes? Rapid version churn (v4, v5, v6) or stable major versions?\n- MAINTAINER HEALTH: Responsive maintainers or burnout signals? Sustainable pace or signs of stress?\n- PARADIGM RESILIENCE: Can the library adapt to ecosystem transitions (TypeScript adoption, framework changes)? Or locked into declining paradigm?\n\nPitfalls to avoid:\n- Treating corporate backing as purely positive\n- Assuming old age = durability (jQuery declining despite age)\n- Confusing stability with stagnation\n- Ignoring maintainer well-being signals\n\nDetermine which resilience level best describes this library."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": {
+            "$starlark": "[{'type': 'text', 'text': 'Assess the long-term sustainability and resilience of this library:'}] + ([{'type': 'text', 'text': map}] if type(map) == 'string' else ([map] if type(map) == 'dict' else [{'type': 'text', 'text': p} if type(p) == 'string' else p for p in map]))"
+          }
+        }
+      ],
+      "responses": [
+        [
+          {
+            "type": "text",
+            "text": "Fragile - Single maintainer, unclear governance, no funding, or entirely dependent on one company's strategy"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Vulnerable - Small contributor base, weak governance, uncertain or ad-hoc funding, or emerging burnout signals"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "At-risk - Limited maintainer diversity, governance gaps, inconsistent funding, or API churn creating ongoing burden"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Stable - Multiple maintainers, clear governance, consistent funding, stable API with minor changes"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Resilient - Diverse contributors, strong governance, reliable funding sources, stable API with good deprecation practices"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Highly durable - Established governance with succession planning, multiple independent funding sources, strong institutional backing, proven long-term API stability and adaptability"
+          }
+        ]
+      ],
+      "output": {
+        "$starlark": "(lambda scores: [s / sum(scores) if sum(scores) > 0 else 1.0 / len(scores) for s in scores])([o['scores'][0] * 0.0 + o['scores'][1] * 0.2 + o['scores'][2] * 0.4 + o['scores'][3] * 0.6 + o['scores'][4] * 0.8 + o['scores'][5] * 1.0 for o in output])"
+      }
+    }
+  ],
+  "output_length": {
+    "$starlark": "len(input['items'])"
+  },
+  "input_split": {
+    "$starlark": "[{'items': [item], 'context': input.get('context')} if 'context' in input and input['context'] else {'items': [item]} for item in input['items']]"
+  },
+  "input_merge": {
+    "$starlark": "dict(items=[sub['items'][0] for sub in input], context=input[0].get('context')) if input and 'context' in input[0] and input[0]['context'] else {'items': [sub['items'][0] for sub in input]}"
+  }
+}

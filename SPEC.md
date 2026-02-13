@@ -1,0 +1,1 @@
+Create a vector.function to rank libraries by ecosystem richness and adoption trajectory. Input: {items: [library descriptions], context: project context}. Output: Array of scores [0-1] per library, higher = better ecosystem and trajectory.
